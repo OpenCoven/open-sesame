@@ -3,7 +3,7 @@
 // it follows and whether a resting pointer opens it are the host's (cargo test for the
 // decisions, a launched application for the window).
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync} from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 
@@ -236,15 +236,32 @@ for (const name of ['__OPEN_SESAME_PRESENTATION__', '__OPEN_SESAME_SURFACE__']) 
 assert(main.includes('window.__OPEN_SESAME_SURFACE__'));
 // Motion is decoration: one rule turns all of it off for a person who asked for less.
 assert.match(tokens, /@media \(prefers-reduced-motion: reduce\) \{\n  :root \{ --quick: 0ms; --smooth: 0ms; \}\n  \*, \*::before, \*::after \{ animation: none !important; transition: none !important;/);
-for (const file of ['ui/shell.css', 'ui/widgets/views.css', 'ui/widgets/shells.css', 'ui/widgets/declarative.css']) {
+const uiFiles = readdirSync(path.join(root, 'ui'), {recursive: true}).map(name => path.join('ui', name));
+const tokenSheet = path.join('ui', 'tokens.css');
+for (const file of uiFiles.filter(name => name.endsWith('.css') && name !== tokenSheet)) {
   const text = read(file).replace(/\/\*[\s\S]*?\*\//g, '');
   assert(!/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/.test(text), `${file} takes its colours from tokens.css`);
   // The audit's oldest engine (docs/ui-shell.md) has neither; a rule that names one is dropped whole there.
   assert(!/color-mix\(|:has\(|@container|@layer/.test(text), `${file} uses nothing newer than the shell's engine baseline`);
+  // Sizes come from tokens.css too (#188): no size above 3 px of a stylesheet's own, which leaves
+  // hairlines, focus offsets and small nudges. A media query's width cannot read a custom
+  // property, so the condition is left out.
+  for (const [, size] of text.replace(/@media[^{]*\{/g, '@media {').matchAll(/(-?\d*\.?\d+)px\b/g)) if (Math.abs(Number(size)) > 3) assert.fail(`${file} names a size (${size}px) outside tokens.css; add or use a token`);
   // --faint is below 4.5:1 on some surfaces, so it is for disabled controls only (#168): ones
   // that are :disabled, or marked aria-disabled while a request is pending.
   for (const [, selector] of text.matchAll(/([^{}]+)\{[^{}]*var\(--faint\)[^{}]*\}/g)) assert(selector.split(',').every(part => part.includes(':disabled') || part.includes('[aria-disabled="true"]')), `${file} uses --faint outside a disabled control's rule: ${selector.trim()}`);
   for (const [, duration] of text.matchAll(/(?:animation|transition):[^;]*?\b([0-9.]+m?s)\b/g)) assert.fail(`${file} names a duration (${duration}) outside tokens.css; use --quick or --smooth so reduced motion reaches it`);
+}
+// Every token is used somewhere in the shell (#188).
+{
+  const references = new Set();
+  for (const file of uiFiles.filter(name => /\.(css|js|html)$/.test(name))) {
+    const source = read(file).replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const [, name] of source.matchAll(/\bvar\(\s*(--[\w-]+)\s*(?=[,)])/g)) references.add(name);
+  }
+  for (const [, name] of tokens.matchAll(/^\s*(--[\w-]+)\s*:/gm)) {
+    assert(references.has(name), `${name} is declared in tokens.css and used nowhere in ui/`);
+  }
 }
 assert.match(tokens, /@media \(prefers-color-scheme: light\)/, 'Dark first, with a light theme for a system set to light');
 // Every view has an icon in the sprite, and the wide views are views.

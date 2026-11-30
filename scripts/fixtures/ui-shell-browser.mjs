@@ -616,6 +616,37 @@ try {
         report.results.push({engine:name,label:'measured contrast',contrast:Object.fromEntries(Object.entries(measured).map(([scheme,values])=>[scheme,Object.fromEntries(Object.entries(values).map(([part,n])=>[part,Number(n.toFixed(2))]))]))});
         assert.deepEqual(shortfalls,[],'Every measured pair reaches its contrast in both schemes');
       });
+      await step('the panel slides in away from the strip on either edge (#189)',async()=>{
+        const start={};
+        for(const edge of ['right','left']) {
+          const railed=await context.newPage();
+          try {
+            await railed.addInitScript(railHost);
+            await railed.setViewportSize({width:56,height:376});
+            await railed.goto(origin+'/ui/index.html');
+            await railed.locator('[data-ready="true"]').waitFor();
+            await railed.emulateMedia({reducedMotion:'no-preference'});
+            await railed.addStyleTag({content:'.panel { animation-play-state: paused !important; }'});
+            await railed.evaluate(edge=>{
+              window.__rail__.host.edge=edge;
+              window.__rail__.peek();
+            },edge);
+            await railed.locator(`.shell[data-edge="${edge}"][data-rail="expanded"]`).waitFor();
+            await railed.setViewportSize({width:400,height:900});
+            start[edge]=await railed.locator('[data-panel]').evaluate(panel=>{
+              const animation=panel.getAnimations().find(entry=>entry.animationName==='panel-in');
+              if(!animation)throw new Error('The open panel has no panel-in animation');
+              animation.currentTime=0;
+              return new DOMMatrixReadOnly(getComputedStyle(panel).transform).m41;
+            });
+          }finally{await railed.close();}
+        }
+        // On the right edge the panel is left of the strip and starts nearer it, to the right; on
+        // the left edge it is right of the strip and starts nearer it, to the left.
+        assert(start.right>0,`on the right edge the panel should start to the right, nearer the strip; it starts at ${start.right}px`);
+        assert(start.left<0,`on the left edge the panel should start to the left, nearer the strip; it starts at ${start.left}px`);
+        assert.equal(Math.abs(start.left),Math.abs(start.right),'the same distance on both edges');
+      });
       await step('bar buttons fill on hover and press as rail buttons do, Wide shows pressed without a ring, and an ended shell tab reads at 4.5:1 (#180, #168)',async()=>{
         const parse=value=>{const n=value.match(/[0-9.]+/g).map(Number);return [n[0],n[1],n[2],n[3]??1];};
         const over=([r,g,b,a],[R,G,B])=>[r*a+R*(1-a),g*a+G*(1-a),b*a+B*(1-a),1];
