@@ -54,14 +54,26 @@ try {
       const states=JSON.parse(sessionStorage.getItem('fixture.states')||'{}');
       const calls=[];let noteReply,releaseOpen;
       const listeners=[],savedItems=[];
-      window.__fixture__={settings,states,calls,holdNotes:false,holdOpen:false,releaseNote:()=>noteReply?.(),releaseOpen:()=>releaseOpen?.(),emit:payload=>{for(const handler of listeners)handler({payload});}};
+      window.__fixture__={auth:{authenticated:false,busy:false,message:'',name:'',email:''},refuseSignIn:false,settings,states,calls,holdNotes:false,holdOpen:false,releaseNote:()=>noteReply?.(),releaseOpen:()=>releaseOpen?.(),emit:payload=>{for(const handler of listeners)handler({payload});}};
       window.__OPEN_SESAME_NATIVE__=true;
       window.__TAURI__={event:{listen:async(name,handler)=>{listeners.push(handler);return()=>{};}},core:{Channel:class{},invoke:async(command,{message})=>{
         const {requestId,method,params}=message;calls.push({method,params:{...params,channel:undefined}});
+        if(window.__fixture__.holdAuth === method) {
+          await new Promise(resolve=>{window.__fixture__.releaseAuth=resolve;});
+        }
         let result;
         if(method==='system.info')result={available:true,platform:'darwin',authenticated:false};
         // The host settings of #71 and #72, in the shapes src-tauri/src/summon.rs and auth.rs answer.
-        else if(method==='auth.status')result={authenticated:false,busy:false,message:'',name:'',email:''};
+        // auth.signIn only changes this synthetic status (or refuses); nothing opens a browser or a network.
+        else if(method==='auth.status')result={...window.__fixture__.auth};
+        else if(method==='auth.signIn') {
+          if(window.__fixture__.refuseSignIn)return {requestId,error:'Sign-in is not set up in this build.'};
+          window.__fixture__.auth={...window.__fixture__.auth,busy:true,message:'Finish signing in in your browser.'};result=true;
+        }
+        else if(method==='auth.cancel' || method==='auth.signOut') {
+          window.__fixture__.auth={authenticated:false,busy:false,message:'',name:'',email:''};
+          result=true;
+        }
         else if(method==='summon.status')result={session:'macos',shortcut:'Control+Alt+Shift+Space',defaultShortcut:'Control+Alt+Shift+Space',registered:true,message:'',toggleCommand:'open-sesame --toggle',hideOnBlur:false};
         else if(method==='settings.all')result={settings};
         else if(method==='widgets.list')result={widgets:states};
@@ -124,6 +136,60 @@ try {
         await page.keyboard.press('Escape');
         assert(await page.locator('#widget-settings').isHidden());
         assert(await page.locator('[data-widget-view="today"]').isVisible());
+      });
+      await step('the account control keeps the keyboard through sign-in and announces a refusal',async()=>{
+        await settingsOpen();
+        const account=page.locator('[data-account]'),detail=account.locator('[data-account-detail]');
+        const focused=()=>page.evaluate(()=>{const e=document.activeElement;return e===document.body?'BODY':e?.textContent.trim()||e?.tagName;});
+        // Hold each host reply until a second keyboard activation has had a chance to run.
+        const activateOnce=async(method,label)=>{
+          const button=account.getByRole('button',{name:label,exact:true});
+          const calls=()=>page.evaluate(method=>window.__fixture__.calls.filter(call=>call.method===method).length,method);
+          const before=await calls();
+          assert.equal(await focused(),label);
+          await page.evaluate(method=>{window.__fixture__.holdAuth=method;},method);
+          await page.keyboard.press('Enter');
+          await page.waitForFunction(()=>typeof window.__fixture__.releaseAuth==='function');
+          assert.equal(await button.getAttribute('aria-disabled'),'true');
+          assert.equal(await focused(),label);
+          await page.keyboard.press('Enter');
+          assert.equal(await calls(),before+1,method+' sends one request');
+          await page.evaluate(()=>{
+            const fixture=window.__fixture__;
+            fixture.holdAuth=null;
+            fixture.releaseAuth();
+            delete fixture.releaseAuth;
+          });
+          await page.waitForFunction(()=>!document.querySelector('[data-account] [aria-disabled="true"]'));
+        };
+        const signedIn=()=>page.evaluate(()=>{
+          const status={authenticated:true,busy:false,message:'',name:'',email:'person@example.com'};
+          window.__fixture__.auth=status;
+          window.__fixture__.emit({event:'auth.changed',status});
+        });
+        assert.equal(await detail.getAttribute('role'),'status');
+        await page.evaluate(()=>{window.__fixture__.refuseSignIn=true;});
+        await account.getByRole('button',{name:'Sign in',exact:true}).focus();
+        await activateOnce('auth.signIn','Sign in');
+        await detail.getByText('Sign-in is not set up in this build.').waitFor();
+        assert.equal(await detail.getAttribute('role'),'alert');
+        await page.evaluate(()=>{window.__fixture__.refuseSignIn=false;});
+        await activateOnce('auth.signIn','Sign in');
+        assert.equal(await detail.getAttribute('role'),'status');
+        await activateOnce('auth.cancel','Cancel sign-in');
+        await activateOnce('auth.signIn','Sign in');
+        assert.equal(await focused(),'Cancel sign-in');
+        await signedIn();
+        await activateOnce('auth.signOut','Sign out');
+        await account.getByText('Not signed in').waitFor();
+        assert.equal(await focused(),'Sign in');
+        const outside=page.locator('[data-summon-blur]');
+        await outside.focus();
+        await signedIn();
+        await account.getByText('Signed in as person@example.com').waitFor();
+        assert(await outside.evaluate(node=>document.activeElement===node),'a background account change preserves focus elsewhere');
+        await settingsClosed();
+        assert(await page.locator('#widget-settings').isHidden());
       });
       await step('off widget command is discoverable without import',async()=>{
         await page.getByRole('button',{name:'Commands',exact:true}).click();
