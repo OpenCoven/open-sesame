@@ -273,6 +273,27 @@ try {
         await host.locator('.json-card').waitFor();
         assert(!await host.getByText('Sample content · no action or provider is run.',{exact:true}).count());
       });
+      await step('a file that is not a definition gets a plain warning and no empty preview',async()=>{
+        const host=page.locator('[data-widget-view="declarative"]'),status=host.getByRole('status'),preview=host.locator(':scope > section');
+        const colour=locator=>locator.evaluate(e=>getComputedStyle(e).color);
+        await host.getByLabel('Import widget JSON').setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('hello')});
+        await status.filter({hasText:'This file is not JSON. Choose a widget definition file (.json).'}).waitFor();
+        assert.equal(await status.textContent(),'This file is not JSON. Choose a widget definition file (.json).','the engine\'s parser text is not shown');
+        assert.equal(await status.getAttribute('data-tone'),'warn');
+        assert.notEqual(await colour(status),await colour(host.getByText('Import a widget definition',{exact:false})),'a warning is not drawn in the muted colour');
+        assert(await preview.isHidden(),'the empty preview draws no box');
+        await host.getByLabel('Import widget JSON').setInputFiles({name:'partial.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({name:definition.name}))});
+        await status.filter({hasText:'This definition cannot be installed:'}).waitFor();
+        assert((await status.textContent()).startsWith('This definition cannot be installed: '),'the field list follows a sentence');
+        assert.equal(await status.getAttribute('data-tone'),'warn');
+        assert(await preview.isHidden());
+        // A definition that can be installed clears the warning.
+        await host.getByLabel('Import widget JSON').setInputFiles({name:'widget.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(definition))});
+        await status.filter({hasText:'Review the sample'}).waitFor();
+        assert.equal(await status.getAttribute('data-tone'),null);
+        assert(await preview.isVisible());
+        await host.getByRole('button',{name:'Dismiss preview',exact:true}).click();
+      });
       await step('unknown code is rejected and markup is rendered as text',async()=>{
         const host=page.locator('[data-widget-view="declarative"]');
         await host.getByLabel('Import widget JSON').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...definition,script:'./evil.js'}))});
@@ -311,6 +332,72 @@ try {
         await page.evaluate(()=>window.__fixture__.releaseNote());
         await page.waitForTimeout(100);
         assert.equal(await host.getByRole('status').textContent(),beforeReply,'A retired action must not report its late error');
+      });
+      await step('install, remove, keep and removal each leave the keyboard on the next control',async()=>{
+        const host=page.locator('[data-widget-view="declarative"]');
+        const focused=()=>page.evaluate(()=>{const e=document.activeElement;return {tag:e.tagName,text:e.textContent.trim(),label:e.getAttribute('aria-label'),card:e.closest('.json-card')?.dataset.instance||null};});
+        const cards=await host.locator('.json-card').count();
+        await host.getByLabel('Import widget JSON').setInputFiles({name:'widget.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(definition))});
+        await host.getByRole('button',{name:'Install widget',exact:true}).click();
+        await host.locator('.json-card').nth(cards).waitFor();
+        const card=host.locator('.json-card').nth(cards),id=await card.getAttribute('data-instance');
+        const installed=await focused();
+        assert.equal(installed.card,id,'after install the keyboard is in the new card');
+        assert.equal(installed.tag,'BUTTON');
+        await card.getByRole('button',{name:'Remove widget',exact:true}).click();
+        assert.deepEqual(await focused(),{tag:'BUTTON',text:'Confirm removal',label:null,card:id},'Remove widget moves to Confirm removal');
+        await card.getByRole('button',{name:'Keep widget',exact:true}).click();
+        assert.deepEqual(await focused(),{tag:'BUTTON',text:'Remove widget',label:null,card:id},'Keep widget goes back to Remove widget');
+        await page.keyboard.press('Enter');
+        assert.equal((await focused()).text,'Confirm removal');
+        await page.keyboard.press('Enter');
+        await host.getByRole('status').filter({hasText:'Widget removed.'}).waitFor();
+        assert.equal(await host.locator(`.json-card[data-instance="${id}"]`).count(),0);
+        const removed=await focused();
+        assert.equal(removed.label,'Import widget JSON','after removal the keyboard is on the file input');
+      });
+      await step('a card\'s own buttons keep the keyboard while they work and after the card is drawn again (#199)',async()=>{
+        const host=page.locator('[data-widget-view="declarative"]');
+        const focused=()=>page.evaluate(()=>{const e=document.activeElement;return {text:e.textContent.trim(),card:e.closest('.json-card')?.dataset.instance||null};});
+        const cards=await host.locator('.json-card').count();
+        await host.getByLabel('Import widget JSON').setInputFiles({name:'widget.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(definition))});
+        await host.getByRole('button',{name:'Install widget',exact:true}).click();
+        const card=host.locator('.json-card').nth(cards);await card.waitFor();
+        const id=await card.getAttribute('data-instance');
+        const press=async(name,said)=>{
+          await card.getByRole('button',{name,exact:true}).focus();
+          await page.keyboard.press('Enter');
+          if(said)await host.getByRole('status').filter({hasText:said}).waitFor();
+        };
+        await press('Save configuration','Configuration saved.');
+        assert.deepEqual(await focused(),{text:'Save configuration',card:id},'Save configuration keeps the keyboard');
+        await press('Turn off');
+        await card.getByRole('button',{name:'Turn on',exact:true}).waitFor();
+        await page.waitForFunction(()=>document.activeElement!==document.body).catch(()=>{});
+        assert.deepEqual(await focused(),{text:'Turn on',card:id},'Turn off hands the keyboard to Turn on');
+        await page.keyboard.press('Enter');
+        await card.getByRole('button',{name:'Turn off',exact:true}).waitFor();
+        await page.waitForFunction(()=>document.activeElement!==document.body).catch(()=>{});
+        assert.deepEqual(await focused(),{text:'Turn off',card:id},'Turn on hands the keyboard to Turn off');
+        await card.getByRole('button',{name:'Remove widget',exact:true}).click();
+        await card.getByRole('button',{name:'Confirm removal',exact:true}).click();
+        await host.getByRole('status').filter({hasText:'Widget removed.'}).waitFor();
+        assert.equal(await host.locator('.json-card').count(),cards);
+      });
+      await step('a view names itself once, in the bar, and a pending view says what to do (#201)',async()=>{
+        // The bar's h1 names the view; the view's own h2 stays for assistive technology but is not drawn.
+        const drawn=locator=>locator.evaluate(e=>{const r=e.getBoundingClientRect();return r.width>1&&r.height>1;});
+        const json=page.locator('[data-widget-view="declarative"] > h2');
+        assert.equal(await json.textContent(),'JSON widgets');
+        assert.equal(await drawn(json),false,'the JSON widgets view does not draw its title again');
+        await page.locator('[data-view="agents"]').click();
+        const agents=page.locator('[data-widget-view="agents"]');
+        await agents.locator('p').waitFor();
+        assert.equal(await page.locator('.bar-title h1').textContent(),'Agents');
+        assert(await drawn(page.locator('.bar-title h1')),'the bar names the view');
+        assert.equal(await agents.locator('h2').textContent(),'Agents','the heading is still there to be read');
+        assert.equal(await drawn(agents.locator('h2')),false,'the pending view does not draw its title again');
+        assert.equal(await agents.locator('p').textContent(),'Agents is coming in a later version. Turn it off in Settings to hide it from the rail.');
       });
       await step('last view and installed command survive reload without JSON code loading',async()=>{
         await page.locator('[data-view="today"]').click();
@@ -535,22 +622,23 @@ try {
           const railed=await context.newPage();
           try {
             await railed.addInitScript(railHost);
-            await railed.addInitScript(edge=>{window.__rail__.host.edge=edge;},edge);
             await railed.setViewportSize({width:56,height:376});
             await railed.goto(origin+'/ui/index.html');
             await railed.locator('[data-ready="true"]').waitFor();
-            // The entry animation is held at its first frame as it starts, and its offset read.
-            const first=railed.evaluate(()=>new Promise(resolve=>{
-              const panel=document.querySelector('[data-panel]');
-              panel.addEventListener('animationstart',()=>{
-                const animation=panel.getAnimations().find(entry=>entry.animationName==='panel-in');
-                animation.pause();animation.currentTime=0;
-                resolve(new DOMMatrixReadOnly(getComputedStyle(panel).transform).m41);
-              },{once:true});
-            }));
+            await railed.emulateMedia({reducedMotion:'no-preference'});
+            await railed.addStyleTag({content:'.panel { animation-play-state: paused !important; }'});
+            await railed.evaluate(edge=>{
+              window.__rail__.host.edge=edge;
+              window.__rail__.peek();
+            },edge);
+            await railed.locator(`.shell[data-edge="${edge}"][data-rail="expanded"]`).waitFor();
             await railed.setViewportSize({width:400,height:900});
-            await railed.evaluate(()=>window.__rail__.peek());
-            start[edge]=await first;
+            start[edge]=await railed.locator('[data-panel]').evaluate(panel=>{
+              const animation=panel.getAnimations().find(entry=>entry.animationName==='panel-in');
+              if(!animation)throw new Error('The open panel has no panel-in animation');
+              animation.currentTime=0;
+              return new DOMMatrixReadOnly(getComputedStyle(panel).transform).m41;
+            });
           }finally{await railed.close();}
         }
         // On the right edge the panel is left of the strip and starts nearer it, to the right; on
@@ -558,6 +646,82 @@ try {
         assert(start.right>0,`on the right edge the panel should start to the right, nearer the strip; it starts at ${start.right}px`);
         assert(start.left<0,`on the left edge the panel should start to the left, nearer the strip; it starts at ${start.left}px`);
         assert.equal(Math.abs(start.left),Math.abs(start.right),'the same distance on both edges');
+      });
+      await step('bar buttons fill on hover and press as rail buttons do, Wide shows pressed without a ring, and an ended shell tab reads at 4.5:1 (#180, #168)',async()=>{
+        const parse=value=>{const n=value.match(/[0-9.]+/g).map(Number);return [n[0],n[1],n[2],n[3]??1];};
+        const over=([r,g,b,a],[R,G,B])=>[r*a+R*(1-a),g*a+G*(1-a),b*a+B*(1-a),1];
+        const lum=c=>{const [r,g,b]=c.slice(0,3).map(v=>{v/=255;return v<=0.03928?v/12.92:((v+0.055)/1.055)**2.4;});return 0.2126*r+0.7152*g+0.0722*b;};
+        const ratio=(a,b)=>{const [x,y]=[lum(a),lum(b)].sort((m,n)=>n-m);return (x+0.05)/(y+0.05);};
+        const problems=[],measured={};
+        for(const colorScheme of ['dark','light']) {
+          const themed=await context.newPage();
+          try {
+            await themed.addInitScript(railHost);
+            // Each pane's channel is kept, so the step can end a shell as the host would.
+            await themed.addInitScript(()=>{window.__channels__=[];window.__TAURI__.core.Channel=class{constructor(){window.__channels__.push(this);}};});
+            await themed.emulateMedia({colorScheme,reducedMotion:'reduce'});
+            await themed.setViewportSize({width:860,height:900});
+            await themed.goto(origin+'/ui/index.html');
+            await themed.locator('[data-ready="true"]').waitFor();
+            await themed.evaluate(()=>window.__rail__.peek());
+            await themed.locator('[data-panel]').waitFor({state:'visible'});
+            await themed.locator('[data-view="shells"]').click();
+            await themed.waitForFunction(()=>window.__rail__.host.held===true);
+            const wide=themed.locator('[data-wide-toggle]'),collapse=themed.locator('[data-collapse]'),today=themed.locator('[data-view="today"]');
+            await wide.waitFor({state:'visible'});
+            // A colour as the page computes it from a token, for comparison.
+            const token=name=>themed.evaluate(name=>{const probe=document.createElement('div');probe.style.background=`var(${name})`;document.body.append(probe);const value=getComputedStyle(probe).backgroundColor;probe.remove();return value;},name);
+            const fill=locator=>locator.evaluate(node=>getComputedStyle(node).backgroundColor);
+            const away=()=>themed.mouse.move(5,890);
+            const hovered=async locator=>{await locator.hover();const value=await fill(locator);await away();return value;};
+            // Held down and moved off before release, so nothing is chosen.
+            const held=async locator=>{const box=await locator.boundingBox();await themed.mouse.move(box.x+box.width/2,box.y+box.height/2);await themed.mouse.down();const value=await fill(locator);await away();await themed.mouse.up();return value;};
+            const [fillHover,fillActive,wash]=[await token('--fill-hover'),await token('--fill-active'),await token('--accent-wash')];
+            const seen=measured[colorScheme]={rail:{hover:await hovered(today),active:await held(today)},collapse:{hover:await hovered(collapse),active:await held(collapse)}};
+            if(seen.rail.hover!==fillHover||seen.rail.active!==fillActive)problems.push(`${colorScheme}: the rail buttons are not the reference (${JSON.stringify(seen.rail)})`);
+            if(seen.collapse.hover!==fillHover)problems.push(`${colorScheme}: Close panel on hover is ${seen.collapse.hover}, not ${fillHover}`);
+            if(seen.collapse.active!==fillActive)problems.push(`${colorScheme}: Close panel held down is ${seen.collapse.active}, not ${fillActive}`);
+            // Shells asks for the wide panel, so Wide panel starts pressed: the accent wash and the
+            // accent icon, with no edge that reads as a focus ring.
+            const pressedNow=()=>themed.waitForFunction(value=>document.querySelector('[data-wide-toggle]').getAttribute('aria-pressed')===value,String(true));
+            await pressedNow();
+            await away();await wide.evaluate(node=>node.blur());
+            const pressed=seen.pressed=await wide.evaluate(node=>({fill:getComputedStyle(node).backgroundColor,edge:getComputedStyle(node).borderTopColor,icon:getComputedStyle(node).color}));
+            const strong=await themed.evaluate(()=>{const probe=document.createElement('div');probe.style.color='var(--accent-strong)';document.body.append(probe);const value=getComputedStyle(probe).color;probe.remove();return value;});
+            if(pressed.fill!==wash)problems.push(`${colorScheme}: pressed Wide panel fill is ${pressed.fill}, not the accent wash ${wash}`);
+            if(parse(pressed.edge)[3]!==0)problems.push(`${colorScheme}: pressed Wide panel has a visible edge ${pressed.edge}, which reads as a focus ring`);
+            if(pressed.icon!==strong)problems.push(`${colorScheme}: pressed Wide panel icon is ${pressed.icon}, not ${strong}`);
+            await themed.screenshot({path:path.join(output,`${name}-${colorScheme}-bar-pressed.png`),animations:'disabled'});
+            // Not pressed, it fills on hover as the others do.
+            await wide.click();
+            await themed.waitForFunction(()=>document.querySelector('[data-wide-toggle]').getAttribute('aria-pressed')==='false');
+            seen.wideHover=await hovered(wide);
+            if(seen.wideHover!==fillHover)problems.push(`${colorScheme}: Wide panel on hover is ${seen.wideHover}, not ${fillHover}`);
+            await wide.click();
+            await pressedNow();
+            // Two shells, the first ended: its tab is drawn ended both when it is chosen and not.
+            const launch=themed.locator('[data-launch] button[type="submit"]');
+            await launch.click();
+            await themed.waitForFunction(()=>window.__channels__.length===1);
+            await launch.click();
+            await themed.waitForFunction(()=>window.__channels__.length===2);
+            await themed.evaluate(()=>window.__channels__[0].onmessage({event:'terminal.exit'}));
+            const ended=themed.locator('.terminals .tab[data-ended="true"] [role="tab"]');
+            await ended.waitFor();
+            // The text against what is really behind it: each background up the tree laid over the next.
+            const contrastOf=()=>ended.evaluate(node=>{const layers=[];for(let at=node;at;at=at.parentElement)layers.push(getComputedStyle(at).backgroundColor);layers.push(getComputedStyle(document.documentElement).backgroundColor);return {color:getComputedStyle(node).color,layers};});
+            const read=async()=>{const {color,layers}=await contrastOf();let ground=[255,255,255,1];for(const layer of layers.reverse())ground=over(parse(layer),ground);return ratio(over(parse(color),ground),ground);};
+            seen.endedBehind=await read();
+            await ended.click();
+            await themed.waitForFunction(()=>document.querySelector('.terminals .tab[data-ended="true"] [role="tab"]').getAttribute('aria-selected')==='true');
+            await away();
+            seen.endedChosen=await read();
+            await themed.screenshot({path:path.join(output,`${name}-${colorScheme}-ended-tab.png`),animations:'disabled'});
+            for(const which of ['endedBehind','endedChosen'])if(!(seen[which]>=4.5))problems.push(`${colorScheme}: the ended tab (${which==='endedChosen'?'chosen':'not chosen'}) reads at ${seen[which].toFixed(2)}:1`);
+          }finally{await themed.close();}
+        }
+        report.results.push({engine:name,label:'measured bar and tab states',measured});
+        assert.deepEqual(problems,[],JSON.stringify(measured));
       });
       await step('the rail: every strip and bar button in Tab, names that say what they do, the keyboard kept when the panel closes',async()=>{
         // With no rail the mark is the brand, not a disabled control (#187).

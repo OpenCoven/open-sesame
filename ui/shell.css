@@ -174,6 +174,9 @@ html[data-surface="page"] .shell { border-radius: var(--radius-window); box-shad
   color: var(--muted);
 }
 .bar-button:hover { color: var(--ink); }
+/* Pressed is the accent wash and the accent icon. The shared pressed edge is left off here: in
+   the bar it read as a focus ring (#180). */
+.bar-button[aria-pressed="true"] { border-color: transparent; }
 .bar-button .icon { width: var(--icon-small); height: var(--icon-small); }
 .shell[data-edge="left"] [data-collapse] .icon { transform: scaleX(-1); }
 
@@ -191,6 +194,11 @@ html[data-surface="page"] .shell { border-radius: var(--radius-window); box-shad
 .view-host { flex: 1; min-height: 0; display: flex; overflow: hidden; }
 .widget-view { flex: 1; min-width: 0; padding: var(--space-4); overflow: auto; }
 .widget-view[data-widget-view="shells"] { padding: 0; display: flex; }
+/* The panel's bar already names the view, so a view's own title is not drawn again; it stays for
+   assistive technology (#201). Here rather than in a widget's stylesheet, because a pending view
+   (widgets/pending.js) loads none. */
+.widget-view > h2, .view > h2, .view > header > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.widget-view > p { color: var(--muted); }
 .empty { padding: var(--space-4); color: var(--muted); }
 
 /* Commands and Settings open over the view, inside the panel; the view under them stays as it
@@ -222,11 +230,15 @@ html[data-surface="page"] .shell { border-radius: var(--radius-window); box-shad
   overflow-wrap: anywhere;
 }
 .command-results button:hover, .command-results button:focus-visible { background: var(--fill-hover); }
-.command-results button:first-child:not([data-not-on-enter]) { background: var(--fill); }
 .command-results [data-command-answer] { border: 1px solid var(--line); background: var(--raised); }
 .command-results [data-command-answer] strong { font-size: var(--text-large); font-variant-numeric: tabular-nums; }
 .command-results [data-command-answer] span, .command-results p { color: var(--muted); }
 .command-results p { margin: 0; padding: var(--space-2) var(--space-3); }
+/* The row Enter runs from the field (issue #178): the accent wash, which is also the pressed and
+   current state elsewhere, and a ↵ at its end that is not read aloud. */
+.command-results button[data-enter-target] { background: var(--accent-wash); }
+.command-results [data-enter-target]:hover, .command-results [data-enter-target]:focus-visible { background: var(--accent-wash); box-shadow: inset 0 0 0 1px var(--accent); }
+.command-results .enter-hint { float: right; margin-inline-start: var(--space-2); color: var(--accent-strong); }
 .palette [data-palette-close] { align-self: start; }
 
 .sheet { display: grid; gap: var(--space-3); align-content: start; padding: var(--space-4); }
