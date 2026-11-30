@@ -108,7 +108,7 @@ export function draftItem({kind, text = '', url = '', projectId = ''}) {
 export function isWebAddress(url) {
   const value = String(url), lower = value.toLowerCase();
   const rest = lower.startsWith('https://') ? lower.slice(8) : lower.startsWith('http://') ? lower.slice(7) : null;
-  if (rest === null || new TextEncoder().encode(value).length > 2048 || /[\s\p{Cc}]/u.test(value)) return false;
+  if (rest === null || new TextEncoder().encode(value).length > 2048 || /[\p{White_Space}\p{Cc}]/u.test(value)) return false;
   const authority = rest.split(/[/?#]/)[0];
   return authority !== '' && !authority.includes('@');
 }

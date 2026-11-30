@@ -380,6 +380,12 @@ const loaded = async (core, options = {}) => { const store = I.createItemStore({
 // crates/core/src/storage/model.rs) before it is sent, so the view can say why (#169).
 for (const good of ['https://example.com', 'http://example.com/a?b#c', 'HTTPS://Example.com/', 'https://example.com:8443/path', 'https://xn--bcher-kva.example/']) assert.equal(I.isWebAddress(good), true, good);
 for (const bad of ['', 'not a url', 'example.com', 'ftp://example.com', 'https://', 'http:///path', 'https://user@example.com', 'https://user:pass@example.com/', 'https://exa mple.com', 'https://example.com/\tx', 'javascript:alert(1)', 'https://example.com/' + 'a'.repeat(2048)]) assert.equal(I.isWebAddress(bad), false, JSON.stringify(bad.slice(0, 40)));
+// Rust char::is_whitespace uses Unicode White_Space. JavaScript \s also includes U+FEFF.
+assert(I.isWebAddress('https://example.com/a\uFEFFb'));
+assert(!I.isWebAddress('https://example.com/a\u0085b'));
+const fullAddress = 'https://example.com/' + 'é'.repeat(1014);
+assert(I.isWebAddress(fullAddress));
+assert(!I.isWebAddress(fullAddress + 'x'));
 assert.equal(I.isWebAddress('https://example.com/' + 'a'.repeat(2048 - 20)), true, 'exactly 2048 bytes is accepted');
 assert.equal(I.NOT_A_WEB_ADDRESS, 'That address is not a web address. Start it with https://.');
 

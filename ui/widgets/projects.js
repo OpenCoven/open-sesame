@@ -174,9 +174,8 @@ export async function mount({surface, signal, bridge, host}) {
     if (current.updatedAt !== draft.opened) { rebase(draft, current); editorStatus.say(CHANGED, true); return; }
     const changes = editChanges(current, draft.fields, draft.edited);
     if (current.kind === 'task' && draft.edited.has('text') && !changes.text) { editorStatus.say('Write the task first.', true); return; }
-    if (current.kind === 'bookmark' && draft.edited.has('url') && !changes.url) { editorStatus.say('Add the page address.', true); return; }
-    if (current.kind === 'bookmark' && changes.url && !isWebAddress(changes.url)) {
-      editorStatus.say(NOT_A_WEB_ADDRESS, true);
+    if (current.kind === 'bookmark' && draft.edited.has('url') && !isWebAddress(changes.url)) {
+      editorStatus.say(changes.url ? NOT_A_WEB_ADDRESS : 'Add the page address.', true);
       editor.querySelector('[data-edit-field="url"]')?.focus();
       return;
     }
