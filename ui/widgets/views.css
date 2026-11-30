@@ -2,8 +2,6 @@
    344 px across, that also reads well when the panel is wide or the window is an ordinary one.
    Loaded with any of the three and removed with it. Colours and sizes come from tokens.css. */
 .view { display: grid; gap: var(--space-4); max-width: 44rem; align-content: start; }
-/* The panel's bar already names the view; the heading stays for assistive technology. */
-.view > h2, .view > header > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .view h3 { color: var(--muted); font-size: var(--text-small); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 .view .muted { color: var(--muted); overflow-wrap: anywhere; }
 .view-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
@@ -37,7 +35,7 @@
 
 .today-date { color: var(--muted); font-size: var(--text-small); }
 .today-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: var(--space-3); }
-.today-clock { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.today-clock { font-size: var(--text-clock); font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .today-tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
 .today-tasks label { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-1) 0; overflow-wrap: anywhere; }
 .today-tasks input[type="checkbox"] { margin-top: 2px; flex: none; }
@@ -47,10 +45,16 @@
 .item-list li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--raised); border: 1px solid var(--line); }
 .item-list input[type="checkbox"] { margin-top: 3px; flex: none; }
 .item-main { flex: 1 1 9rem; min-width: 0; display: grid; gap: 2px; }
-.item-open { min-height: 0; padding: 0; border: 0; border-radius: 4px; background: none; text-align: left; font-weight: 600; overflow-wrap: anywhere; }
+.item-open { min-height: 0; padding: 0; border: 0; border-radius: var(--radius-text); background: none; text-align: left; font-weight: 600; overflow-wrap: anywhere; }
 .item-open:hover { background: none; color: var(--accent-strong); }
 .item-open[aria-current="true"] { color: var(--accent-strong); }
 .item-detail { font-size: var(--text-small); }
+/* In a narrow column every row's Archive and Delete take a line of their own, so they line up
+   whether or not the row has a checkbox or a long title. The shell's engine baseline has no
+   container queries (docs/ui-shell.md), and a media query cannot read a custom property, so the
+   window width is written here: below it the column is too narrow for every row to keep its
+   actions beside its title. */
+@media (max-width: 32rem) { .item-list li > .view-row { flex-basis: 100%; } }
 .project-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .project-list input { flex: 1 1 8rem; min-width: 0; }
 .editor-form { display: grid; gap: var(--space-2); }
@@ -58,12 +62,8 @@
 .field { display: grid; gap: var(--space-1); color: var(--muted); font-size: var(--text-small); }
 .field input, .field select, .field textarea { color: var(--ink); font-size: var(--text); }
 
-.view.focus { justify-items: center; text-align: center; padding-top: var(--space-5); }
+.view.focus { justify-items: center; text-align: center; padding-top: var(--space-5); margin-inline: auto; width: 100%; }
 .focus .view-row { justify-content: center; }
-.focus-clock { font-size: 64px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.05; white-space: nowrap; }
+.focus-clock { font-size: var(--text-display); font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.05; white-space: nowrap; }
 .focus input[type="number"] { width: 5rem; }
 .focus label { color: var(--muted); }
-
-/* A port that has not landed yet (widgets/pending.js) and anything else a view leaves bare. */
-.widget-view > h2 { margin-bottom: var(--space-2); }
-.widget-view > p { color: var(--muted); }
