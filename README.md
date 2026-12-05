@@ -1,5 +1,7 @@
 # Open Sesame
 
+<img src="https://raw.githubusercontent.com/OpenCoven/.github/93d44fab673718401cf8374d1a579813c163db1b/profile/assets/readme-kit/workspace.svg" width="100%" alt="" />
+
 Open Sesame is a local widget workspace with a macOS AppKit/WKWebView companion, a real Python PTY/SSH bridge, and a browser preview. It combines notes, tasks, bookmarks, focus, reading, media, and terminal panes. Some provider surfaces remain previews; see the [current capability matrix](docs/capabilities.md).
 
 The Mac app now requires WorkOS login through the existing **OpenSesame** production project. Sign-in opens in the system browser; verified sessions stay in the macOS Keychain. See [login setup, saved application URLs and remaining live checks](docs/workos-login.md). The local HTTP preview shows the sign-in screen and downloads; machine operations are available through the authenticated native app.
