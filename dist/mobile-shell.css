@@ -83,7 +83,7 @@ html.open-sesame-mobile.mobile-capture-open #widget-anchor.expanded #widget-pane
 
 /* v0.3 presentation port from the supplied artifact f9fbd886: scoped product aliases only. */
 @font-face{font-family:"Open Sesame Mobile Serif";src:url("assets/mobile/eb-garamond-italic.ttf?v=bba2c4499c93") format("truetype");font-style:italic;font-weight:400 800;font-display:swap}
-html.open-sesame-mobile{--mobile-base:#121214;--mobile-raised:#1b1b1e;--mobile-paper:#f0ede7;--mobile-accent:#cbbfdb;--mobile-line:#303034;--mobile-violet:#8e3dff}
+html.open-sesame-mobile{--mobile-base:#121214;--mobile-raised:#1b1b1e;--mobile-paper:#f0ede7;--mobile-accent:#cbbfdb;--mobile-line:#303034;--mobile-lavender:#9386d0}
 .open-sesame-mobile #widget-panel>.mobile-header{padding-inline:14px;min-height:64px;box-sizing:border-box}
 .open-sesame-mobile .mobile-header strong{font-size:1.625rem;letter-spacing:-.03em}
 .open-sesame-mobile .mobile-brand svg{width:25px;height:25px}
@@ -129,7 +129,7 @@ html.open-sesame-mobile{--mobile-base:#121214;--mobile-raised:#1b1b1e;--mobile-p
 .open-sesame-mobile .mobile-familiar-seal:after{content:'';position:absolute;bottom:-3px;left:calc(50% - 2px);width:4px;height:4px;border:1px solid currentColor;background:var(--mobile-base);transform:rotate(45deg)}
 .open-sesame-mobile #widget-panel .mobile-navigation button{position:relative;border-radius:0;color:#a6a0ae}
 .open-sesame-mobile #widget-panel .mobile-navigation [aria-current=page]{border-color:transparent;background:transparent;color:#e3d8ef}
-.open-sesame-mobile .mobile-navigation [aria-current=page]:before{content:'';position:absolute;top:0;left:calc(50% - 3.5px);width:7px;height:3px;background:var(--mobile-violet)}
+.open-sesame-mobile .mobile-navigation [aria-current=page]:before{content:'';position:absolute;top:0;left:calc(50% - 3.5px);width:7px;height:3px;background:var(--mobile-lavender)}
 .open-sesame-mobile .mobile-navigation svg:has(use){fill:currentColor;stroke:none}
 .open-sesame-mobile #widget-anchor #widget-panel #familiar-list .familiar-avatar:not(:has(img)){position:relative;display:grid;place-items:center;flex:none;border:1px solid #8b729d;border-radius:50% 50% 42% 42%;font-size:0;color:#d9c8e8;background:transparent}
 .open-sesame-mobile #widget-anchor #widget-panel #familiar-list .familiar-avatar:not(:has(img))>svg{display:none}
@@ -157,7 +157,7 @@ html.open-sesame-mobile{--mobile-base:#121214;--mobile-raised:#1b1b1e;--mobile-p
 .open-sesame-mobile .mobile-focus-footer i{display:grid;place-items:center;flex:none;width:28px;height:28px;border:1px solid #5b5067;border-radius:50%}
 .open-sesame-mobile .mobile-focus-footer svg{width:12px;height:12px}
 .open-sesame-mobile .mobile-focus-footer>span{font-size:inherit;line-height:inherit}
-.open-sesame-mobile .mobile-brand-period{color:var(--mobile-violet)}
+.open-sesame-mobile .mobile-brand-period{color:var(--mobile-lavender)}
 .familiar-intro-seal{display:none}
 @media(max-width:600px){
  .open-sesame-mobile #widget-anchor #widget-panel #familiars-workspace{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr);gap:12px}
